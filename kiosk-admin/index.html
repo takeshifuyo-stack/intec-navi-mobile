@@ -1139,16 +1139,20 @@
   function renderRoster() {
     $("rosterList").innerHTML = !adminList.length ? '<p class="sub">名簿に登録されている方はいません</p>' : adminList.map(function (p) {
       var name = p.name, hasFactory = p.factory !== undefined;   // サーバーが前の版(工場の列なし)なら工場は出さない
+      var hasGender = p.gender !== undefined;                     // 同じく性別(2026-11-26)
       var tag = (p.code ? '<span class="badge">' + esc(p.code) + "</span>" : '<span class="badge bad">コード未登録</span>') + (p.added ? ' <span class="badge warn">端末で追加</span>' : "") +
         (hasFactory ? ' <span class="badge">' + esc(p.factory || "両方") + "</span>" : "") +
         (p.driver ? ' <span class="badge good">運転手</span>' : "") + (p.special ? ' <span class="badge good">' + esc(p.special) + "</span>" : "") +
-        (p.driverBad || p.specialBad || p.factoryBad ? ' <span class="badge bad">シートの値が読めません: ' + esc([p.driverBad, p.specialBad, p.factoryBad].filter(Boolean).join("・")) + "</span>" : "");
+        // 性別(2026-11-26): 決まっていれば出す。端末で追加した人で未設定なら黄色(エプソンの登録に要る)。サーバーが前の版(gender なし)なら出さない
+        (hasGender ? (p.gender ? ' <span class="badge">' + esc(p.gender) + "</span>" : p.added ? ' <span class="badge warn">性別 未設定</span>' : "") : "") +
+        (p.driverBad || p.specialBad || p.factoryBad || p.genderBad ? ' <span class="badge bad">シートの値が読めません: ' + esc([p.driverBad, p.specialBad, p.factoryBad, p.genderBad].filter(Boolean).join("・")) + "</span>" : "");
       if (rosterUi.flags === name) {
         var opt = function (v, label, cur) { return '<option value="' + esc(v) + '"' + (v === cur ? " selected" : "") + ">" + esc(label) + "</option>"; };
         return '<div class="item"><div class="top"><b>' + esc(name) + "</b>" + tag + "</div>" +
           (hasFactory ? '<label for="rsFactory">工場(端末の最初の画面に出す工場)</label><select id="rsFactory">' + opt("", "両方", p.factory) + opt("北山", "北山", p.factory) + opt("厚原", "厚原", p.factory) + "</select>" : "") +
           '<div class="grid2"><div><label for="rsDriver">運転手</label><select id="rsDriver">' + opt("", "なし", p.driver ? "運転手" : "") + opt("運転手", "あり", p.driver ? "運転手" : "") + "</select></div>" +
           '<div><label for="rsSpecial">勤務の特例</label><select id="rsSpecial">' + opt("", "なし", p.special) + opt("日勤", "日勤", p.special) + "</select></div></div>" +
+          (hasGender ? '<label for="rsGender">性別(エプソンに新しい人を登録するときに使います)</label><select id="rsGender">' + opt("", "未設定", p.gender) + opt("男性", "男性", p.gender) + opt("女性", "女性", p.gender) + "</select>" : "") +
           '<label for="rsBy">変えた人(必須)</label><input id="rsBy" type="text" maxlength="30" value="' + esc(flagsBy) + '">' +
           '<div class="acts"><button type="button" class="go" data-act="flags-save" data-name="' + esc(name) + '">保存</button><button type="button" data-act="cancel">やめる</button></div></div>';
       }
@@ -1163,7 +1167,7 @@
           '<div class="acts"><button type="button" class="danger-solid" data-act="delete-yes" data-name="' + esc(name) + '">削除する</button><button type="button" data-act="cancel">やめる</button></div></div></div>';
       }
       return '<div class="item"><div class="top"><b>' + esc(name) + "</b>" + tag + '</div><div class="acts"><button type="button" data-act="edit" data-name="' + esc(name) + '">修正</button>' +
-        '<button type="button" data-act="flags" data-name="' + esc(name) + '">工場・運転手・勤務の特例</button>' +
+        '<button type="button" data-act="flags" data-name="' + esc(name) + '">' + (hasGender ? "工場・運転手・勤務の特例・性別" : "工場・運転手・勤務の特例") + "</button>" +
         '<button type="button" class="danger" data-act="delete" data-name="' + esc(name) + '">削除</button></div></div>';
     }).join("");
   }
@@ -1177,7 +1181,11 @@
       var flagArgs = ["adminRosterFlags", name, $("rsDriver").value, $("rsSpecial").value, by, newReqId()], rf = $("rsFactory");
       // 工場の欄がないとき(サーバーが前の版)は送らない(工場は変えない)。あるときは画面が開いたときの3つの値も送り、サーバーが今の値と比べる
       var was = adminList.filter(function (p) { return p.name === name; })[0];
-      if (rf) flagArgs.push(rf.value, { driver: was && was.driver ? "運転手" : "", special: (was && was.special) || "", factory: (was && was.factory) || "" });
+      var ex = { driver: was && was.driver ? "運転手" : "", special: (was && was.special) || "", factory: (was && was.factory) || "" }, rg = $("rsGender");
+      // 性別の欄があるとき(2026-11-26)は 9つ目に性別、開いたときの値にも性別を足す。工場の欄がないとき(前の版のサーバー)は性別の欄も出ない
+      if (rg) ex.gender = (was && was.gender) || "";
+      if (rf) flagArgs.push(rf.value, ex);
+      if (rf && rg) flagArgs.push(rg.value);
       acall.apply(null, flagArgs).then(function (r) {
         rosterUi = { editing: "", deleting: "" };
         rosterMsg(name + " さんの" + r.changed.join("・") + "を変えました(端末には数分で出ます)", "ok");
