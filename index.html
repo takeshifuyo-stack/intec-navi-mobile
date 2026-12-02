@@ -273,7 +273,7 @@
   function cardHtml(q) {
     var d = draft[q.id] || { answer: q.mAnswer, other: q.mOther, sel: (q.mSelected || []).slice(), add: (q.mAdded || []).slice() };
     var b = [];
-    if (q.priority === 1) b.push('<span class="badge urgent">急ぎ</span>');
+    if ((q.sec || q.priority) === 1) b.push('<span class="badge urgent">急ぎ</span>');   // 枠の欄に合わせる(PC と同じ。12/2)
     if (q.isNew && !q.mAnswer) b.push('<span class="badge new">新着</span>');
     if (q.mAnswer) b.push('<span class="badge done">答えた ' + esc(String(q.mAnsweredAt).slice(5, 16)) + "</span>");
     if (q.mLater) b.push('<span class="badge later">会社で確認</span>');
