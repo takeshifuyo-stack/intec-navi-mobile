@@ -31,6 +31,10 @@
   .badge.done { color: var(--done-ink); background: var(--done-bg); border-color: #9fd3b0; }
   .badge.later { background: var(--later-bg); }
   h2 { margin: 0 0 6px; font-size: 17px; }
+  .sec { margin: 18px 0 8px; font-size: 16px; border-bottom: 2px solid var(--line); padding-bottom: 2px; }
+  .sec.s1 { color: var(--urgent); border-color: var(--urgent); }
+  .grp { margin: 10px 0 6px; padding: 4px 10px; border-left: 5px solid var(--accent); background: var(--card); border-radius: 6px; font-weight: bold; font-size: 15px; }
+  .stage { font-size: 12px; color: var(--sub); }
   .blocks { background: var(--warn-bg); color: var(--warn-ink); border-radius: 8px; padding: 6px 10px; font-size: 14px; margin: 6px 0; }
   .q { white-space: pre-wrap; margin: 6px 0; }
   details.ctx { margin: 6px 0; font-size: 14px; color: var(--sub); }
@@ -213,7 +217,7 @@
       tab === "later" ? "会社で確認する印を付けた質問です。会社の業務ナビでも答えられます。" :
       "答えた質問です。会社のPCに届くまで(数分)は答え直せます。届いたものはこの一覧から消えます。";
     var list = g[tab];
-    $("list").innerHTML = list.length ? list.map(cardHtml).join("") : '<div class="empty">' + (tab === "todo" ? "未回答の質問はありません" : "ありません") + "</div>";
+    $("list").innerHTML = list.length ? listHtml(list, tab !== "done") : '<div class="empty">' + (tab === "todo" ? "未回答の質問はありません" : "ありません") + "</div>";
     bind();
   }
   function lookHtml(l) {
@@ -248,6 +252,20 @@
     }
     return out;
   }
+  // 並びは PC の業務ナビと同じ(PC が rank・sec・grp・seq を付けて送る。2026-12-02)。欄(急ぎ・ふつう・あとでよい)→ 枠(前渡金 など)の見出しを入れる
+  var SECN = { 1: "急ぎ", 2: "ふつう", 3: "あとでよい" };
+  function listHtml(list, heads) {
+    var h = "", sec = null, grp = null;
+    list.forEach(function (q) {
+      if (heads) {
+        var s = q.sec || q.priority || 2;
+        if (s !== sec) { sec = s; grp = null; h += '<h3 class="sec s' + s + '">' + (SECN[s] || "") + "</h3>"; }
+        if ((q.frame || q.id) !== grp) { grp = q.frame || q.id; if (q.grp) h += '<div class="grp">' + esc(q.grp) + "</div>"; }
+      }
+      h += cardHtml(q);
+    });
+    return h;
+  }
   function cardHtml(q) {
     var d = draft[q.id] || { answer: q.mAnswer, other: q.mOther, sel: (q.mSelected || []).slice(), add: (q.mAdded || []).slice() };
     var b = [];
@@ -255,11 +273,12 @@
     if (q.isNew && !q.mAnswer) b.push('<span class="badge new">新着</span>');
     if (q.mAnswer) b.push('<span class="badge done">答えた ' + esc(String(q.mAnsweredAt).slice(5, 16)) + "</span>");
     if (q.mLater) b.push('<span class="badge later">会社で確認</span>');
-    if (q.taskTitle) b.push('<span class="badge">' + esc(q.taskTitle) + "</span>");
+    if (q.taskTitle && !q.grp) b.push('<span class="badge">' + esc(q.taskTitle) + "</span>");
+    if (q.grp) b.push('<span class="badge">' + esc(q.grp) + (q.stageName ? "・" + esc(q.stageName) : "") + "</span>");
     var choices = (q.choices || []).slice();
     if (q.allow_other !== false || !choices.length) choices.push(OTHER);
     var h = '<article class="card' + (q.mAnswer ? " answered" : "") + '" data-id="' + esc(q.id) + '">' +
-      '<div class="badges">' + b.join("") + "</div><h2>" + esc(q.title) + "</h2>" +
+      '<div class="badges">' + b.join("") + "</div><h2>" + (q.seq ? esc(q.seq + ". ") : "") + esc(q.title) + "</h2>" +
       (q.blocks ? '<div class="blocks">⏳ これが決まらないと: ' + esc(q.blocks) + "</div>" : "") +
       '<div class="q">' + esc(q.question) + "</div>" +
       (q.context ? '<details class="ctx"><summary>参考</summary><div class="ctx-body">' + esc(q.context) + "</div></details>" : "") +
