@@ -45,6 +45,15 @@
   .xl td.hit { background: #fff1b8; font-weight: bold; }
   .look-note { font-size: 13px; color: var(--sub); }
   .look-warn { color: var(--warn-ink); background: var(--warn-bg); border-radius: 6px; padding: 2px 8px; margin-top: 4px; }
+  .multi { margin-top: 10px; border: 1px solid var(--line); border-radius: 10px; padding: 8px; }
+  .multi .mbtns { display: flex; gap: 8px; align-items: center; margin-bottom: 6px; flex-wrap: wrap; }
+  .multi .mbtns button { border: 1px solid var(--line); background: transparent; color: var(--ink); border-radius: 8px; padding: 6px 10px; font-size: 14px; }
+  .multi label { display: flex; gap: 10px; align-items: center; padding: 6px 4px; font-size: 15px; }
+  .multi input[type=checkbox] { width: 22px; height: 22px; flex: none; }
+  .madd { margin-top: 8px; border-top: 1px dashed var(--line); padding-top: 6px; font-size: 14px; }
+  .madd .arow { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin: 6px 0; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
+  .madd .arow input, .madd .arow select { font-size: 16px; padding: 6px; width: 100%; box-sizing: border-box; }
+  .madd button { border: 1px solid var(--line); background: transparent; color: var(--ink); border-radius: 8px; padding: 6px 10px; font-size: 14px; }
   .choices { display: flex; flex-direction: column; gap: 8px; margin-top: 10px; }
   .choice { text-align: left; border: 2px solid var(--line); background: #fff; border-radius: 10px; padding: 10px 12px; font-size: 15px; color: var(--ink); }
   .choice.sel { border-color: var(--accent); background: #e6f4f2; font-weight: bold; }
@@ -130,7 +139,7 @@
   var API = {
     login: function (pin) { return ["login", { pin: pin }]; },
     listQuestions: function (token) { return ["list", { token: token }]; },
-    answer: function (token, id, ans, other) { return ["answer", { token: token, id: id, answer: ans, other: other }]; },
+    answer: function (token, id, ans, other, selected, added) { return ["answer", { token: token, id: id, answer: ans, other: other, selected: selected, added: added }]; },
     clearAnswer: function (token, id) { return ["clear", { token: token, id: id }]; },
     setLater: function (token, id, on) { return ["later", { token: token, id: id, on: on }]; }
   };
@@ -221,8 +230,26 @@
     }
     return h + "</div>";
   }
+  function addRowHtml(q, a, i) {
+    return '<div class="arow" data-ai="' + i + '"><select data-af="sheet">' + q.multi.add.map(function (x) {
+      return "<option" + (a.sheet === x ? " selected" : "") + ">" + esc(x) + "</option>"; }).join("") + "</select>" +
+      '<input data-af="name" placeholder="氏名" maxlength="40" value="' + esc(a.name || "") + '">' +
+      '<input data-af="amount" placeholder="金額" inputmode="numeric" maxlength="8" value="' + esc(a.amount || "") + '">' +
+      '<input data-af="memo" placeholder="メモ(あれば)" maxlength="100" value="' + esc(a.memo || "") + '">' +
+      '<button type="button" data-adel="' + i + '">この行を消す</button></div>';
+  }
+  function addedOf(d) {   // 書いてある行だけ。氏名か金額が足りない行があれば null
+    var out = [];
+    for (var i = 0; i < (d.add || []).length; i++) {
+      var a = d.add[i], name = String(a.name || "").trim(), amt = String(a.amount || "").replace(/[,円\s]/g, "");
+      if (!name && !amt && !String(a.memo || "").trim()) continue;
+      if (!name || !/^\d+$/.test(amt)) return null;
+      out.push({ sheet: a.sheet, name: name, amount: Number(amt), memo: String(a.memo || "").trim() });
+    }
+    return out;
+  }
   function cardHtml(q) {
-    var d = draft[q.id] || { answer: q.mAnswer, other: q.mOther };
+    var d = draft[q.id] || { answer: q.mAnswer, other: q.mOther, sel: (q.mSelected || []).slice(), add: (q.mAdded || []).slice() };
     var b = [];
     if (q.priority === 1) b.push('<span class="badge urgent">急ぎ</span>');
     if (q.isNew && !q.mAnswer) b.push('<span class="badge new">新着</span>');
@@ -237,6 +264,18 @@
       '<div class="q">' + esc(q.question) + "</div>" +
       (q.context ? '<details class="ctx"><summary>参考</summary><div class="ctx-body">' + esc(q.context) + "</div></details>" : "") +
       (q.look || []).map(lookHtml).join("");
+    // 複数選択(2026-12-02): チェックを付けてから選択肢を選ぶ。「全員選択」「全員はずす」
+    var mi = (q.multi && q.multi.items) || [], ds = d.sel || [];
+    if (mi.length) {
+      h += '<div class="multi"><div class="mbtns"><button type="button" data-mall="1">全員選択</button><button type="button" data-mall="0">全員はずす</button>' +
+        '<span data-mcount>' + ds.length + "人 / " + mi.length + "人</span></div>" +
+        mi.map(function (it, i) {
+          return '<label><input type="checkbox" data-mk="' + esc(it.key) + '"' + (ds.indexOf(it.key) >= 0 ? " checked" : "") + "> " + (i + 1) + ". " + esc(it.label) + "</label>";
+        }).join("") +
+        ((q.multi.add || []).length ? '<div class="madd">一覧に載っていない人を足す(次の回から一覧に出ます):<div data-arows>' +
+          (d.add || []).map(function (a, i) { return addRowHtml(q, a, i); }).join("") + '</div><button type="button" data-aplus>＋ 載っていない人を足す</button></div>' : "") +
+        "</div>";
+    }
     h += '<div class="choices">' + choices.map(function (c) {
       return '<button type="button" class="choice' + (d.answer === c ? " sel" : "") + '" data-choice="' + esc(c) + '">' + esc(c) + "</button>";
     }).join("") + "</div>";
@@ -253,7 +292,34 @@
   function bind() {
     document.querySelectorAll("article.card").forEach(function (card) {
       var id = card.dataset.id, q = qOf(id);
-      function d() { return draft[id] || (draft[id] = { answer: q.mAnswer, other: q.mOther }); }
+      function d() { return draft[id] || (draft[id] = { answer: q.mAnswer, other: q.mOther, sel: (q.mSelected || []).slice(), add: (q.mAdded || []).slice() }); }
+      var plus = card.querySelector("[data-aplus]");
+      if (plus) plus.addEventListener("click", function () {
+        d().add = (d().add || []).concat([{ sheet: q.multi.add[0], name: "", amount: "", memo: "" }]);
+        render();
+      });
+      card.querySelectorAll("[data-adel]").forEach(function (btn) {
+        btn.addEventListener("click", function () { d().add.splice(Number(btn.dataset.adel), 1); render(); });
+      });
+      card.querySelectorAll("[data-ai] [data-af]").forEach(function (el) {
+        el.addEventListener("input", function () {
+          d().add[Number(el.closest("[data-ai]").dataset.ai)][el.dataset.af] = el.value;
+          refreshSend(card, q);
+        });
+      });
+      function readSel() {
+        d().sel = Array.prototype.map.call(card.querySelectorAll("[data-mk]:checked"), function (x) { return x.dataset.mk; });
+        var c = card.querySelector("[data-mcount]");
+        if (c) c.textContent = d().sel.length + "人 / " + card.querySelectorAll("[data-mk]").length + "人";
+        refreshSend(card, q);
+      }
+      card.querySelectorAll("[data-mk]").forEach(function (x) { x.addEventListener("change", readSel); });
+      card.querySelectorAll("[data-mall]").forEach(function (btn) {
+        btn.addEventListener("click", function () {
+          card.querySelectorAll("[data-mk]").forEach(function (x) { x.checked = btn.dataset.mall === "1"; });
+          readSel();
+        });
+      });
       card.querySelectorAll("[data-choice]").forEach(function (btn) {
         btn.addEventListener("click", function () {
           d().answer = btn.dataset.choice;
@@ -272,11 +338,14 @@
   }
   function refreshSend(card, q) {
     var d = draft[q.id], send = card.querySelector('[data-act="send"]');
-    var changed = d.answer !== q.mAnswer || (d.answer === OTHER && (d.other || "") !== (q.mOther || ""));
-    send.disabled = !d.answer || !changed || (d.answer === OTHER && !(d.other || "").trim());
+    var add = q.multi ? addedOf(d) : [];
+    var changed = d.answer !== q.mAnswer || (d.answer === OTHER && (d.other || "") !== (q.mOther || "")) ||
+      (q.multi && (JSON.stringify(d.sel || []) !== JSON.stringify(q.mSelected || []) || JSON.stringify(add) !== JSON.stringify(q.mAdded || [])));
+    var needSel = q.multi && (q.multi.need || []).indexOf(d.answer) >= 0 && !(d.sel || []).length && !(add || []).length;
+    send.disabled = !d.answer || !changed || needSel || add === null || (d.answer === OTHER && !(d.other || "").trim());
   }
   function act(kind, q, d) {
-    var p = kind === "send" ? call("answer", token, q.id, d.answer, d.answer === OTHER ? d.other : "") :
+    var p = kind === "send" ? call("answer", token, q.id, d.answer, d.answer === OTHER ? d.other : "", q.multi ? (d.sel || []) : undefined, q.multi ? (addedOf(d) || []) : undefined) :
       kind === "clear" ? call("clearAnswer", token, q.id) :
       call("setLater", token, q.id, !q.mLater);
     p.then(function () {
