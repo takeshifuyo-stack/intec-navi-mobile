@@ -254,13 +254,17 @@
   }
   // 並びは PC の業務ナビと同じ(PC が rank・sec・grp・seq を付けて送る。2026-12-02)。欄(急ぎ・ふつう・あとでよい)→ 枠(前渡金 など)の見出しを入れる
   var SECN = { 1: "急ぎ", 2: "ふつう", 3: "あとでよい" };
+  // 枠の色: 業務ごと(PC の scripts/navi/index.html の FCOLORS と同じ。2026-12-02)
+  var FCOLORS = { maewatashi: "#e03131", haken: "#1971c2", "advance-month": "#f08c00", epson: "#2f9e44", kinmu: "#7048e8",
+                  kojo: "#0c8599", kyuyo: "#c2255c", chuujun: "#5c940d", todoke: "#868e96" };
+  function fcolor(f) { return FCOLORS[String(f || "").split("|")[0]] || "#495057"; }
   function listHtml(list, heads) {
     var h = "", sec = null, grp = null;
     list.forEach(function (q) {
       if (heads) {
         var s = q.sec || q.priority || 2;
         if (s !== sec) { sec = s; grp = null; h += '<h3 class="sec s' + s + '">' + (SECN[s] || "") + "</h3>"; }
-        if ((q.frame || q.id) !== grp) { grp = q.frame || q.id; if (q.grp) h += '<div class="grp">' + esc(q.grp) + "</div>"; }
+        if ((q.frame || q.id) !== grp) { grp = q.frame || q.id; if (q.grp) { var fc = fcolor(q.frame); h += '<div class="grp" style="border-left-color:' + fc + ';color:' + fc + ';background:' + fc + '14">' + esc(q.grp) + "</div>"; } }
       }
       h += cardHtml(q);
     });
