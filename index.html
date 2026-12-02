@@ -78,6 +78,11 @@
   #toast { position: fixed; left: 16px; right: 16px; bottom: max(16px, env(safe-area-inset-bottom)); background: #263238; color: #fff; border-radius: 10px; padding: 10px 14px; font-size: 14px; z-index: 20; }
   #busy { position: fixed; top: 0; left: 0; right: 0; height: 3px; background: #ffb300; z-index: 30; }
   .help { font-size: 13px; color: var(--sub); margin: 0 0 12px; }
+  .asof { font-size: 12px; color: var(--sub); margin: 2px 0; }
+  .chg { background: #ffe3e3; color: #8a1c1c; border-left: 4px solid var(--urgent); border-radius: 6px; padding: 6px 10px; font-size: 14px; margin: 6px 0; }
+  .apl { background: #fff0db; color: #7a4a00; border-left: 4px solid #f08c00; border-radius: 6px; padding: 6px 10px; font-size: 14px; margin: 6px 0; }
+  .sync { font-size: 12px; }
+  .sync.old { background: #ffe3e3; color: #8a1c1c; border-radius: 6px; padding: 0 6px; }
   @media (prefers-color-scheme: dark) {
     :root { --bg: #11161b; --card: #1a2128; --ink: #e6edf3; --sub: #9aa7b3; --line: #2c3640; --warn-bg: #3a3214; --warn-ink: #f5dd8a; --done-bg: #16301f; --done-ink: #a5d6b0; --later-bg: #222b33; }
     .choice, .pad button, textarea { background: #12181e; color: var(--ink); }
@@ -85,6 +90,9 @@
     .xl th { background: #222b33; }
     .xl td.hit { background: #4a3f0f; }
     .btn.sub { background: #2c3640; color: var(--ink); }
+    .chg { background: #3a1616; color: #ffb3b3; }
+    .apl { background: #3a2a10; color: #ffd8a8; }
+    .sync.old { background: #3a1616; color: #ffb3b3; }
   }
 </style>
 </head>
@@ -189,8 +197,18 @@
   $("del").addEventListener("click", function () { pin = pin.slice(0, -1); dots(); });
 
   // --- 一覧 ---
+  // 読み直し(2026-12-02 Takeshi「同じ画面で続けて答えると参照がずれる」): 答えたあと・1分ごと・画面に戻ったときに読み直す。
+  // 前に見た中身(hash)と違う質問には「更新されました」、書きかけの質問が消えたら知らせる
   function load() {
     return call("listQuestions", token).then(function (d) {
+      if (data && data.questions) {
+        var old = {}, now = {};
+        data.questions.forEach(function (q) { old[q.id] = q.hash; });
+        d.questions.forEach(function (q) { now[q.id] = true; if (old[q.id] && old[q.id] !== q.hash) q.updated = true; });
+        var lost = Object.keys(draft).filter(function (id) { return !now[id]; });
+        lost.forEach(function (id) { delete draft[id]; });
+        if (lost.length) toast("書きかけの質問が " + lost.length + "件 なくなりました(会社で答えた・取り下げ・置き換え)。一覧を読み直しました");
+      }
       data = d;
       $("login").hidden = true; $("main").hidden = false; $("hdr").hidden = false;
       render();
@@ -208,14 +226,25 @@
     data.questions.forEach(function (q) { g[q.mAnswer ? "done" : q.mLater ? "later" : "todo"].push(q); });
     return g;
   }
+  // 会社のPCから最後に届いた時刻(Code.gs の lastPush。5分おき)。古いと赤
+  function syncHtml() {
+    var lp = String(data.lastPush || ""), nw = String(data.now || "");
+    if (!lp) return "";
+    var age = (Date.parse(nw.replace(" ", "T")) - Date.parse(lp.replace(" ", "T"))) / 60000;
+    var old = isFinite(age) && age >= 15;
+    return '<span class="sync' + (old ? " old" : "") + '">会社のPCから ' + esc(lp.slice(11, 16)) + " に届いた中身" +
+      (old ? "(" + Math.round(age) + "分前。会社のPCが止まっているかもしれません)" : "(5分おきに更新)") + "</span>";
+  }
   function render() {
     var g = groups(), news = data.questions.filter(function (q) { return q.isNew && !q.mAnswer; }).length;
-    $("meta").textContent = "未回答 " + g.todo.length + "件・会社で確認 " + g.later.length + "件・答えた " + g.done.length + "件" + (news ? "(新着 " + news + "件)" : "");
+    $("meta").innerHTML = esc("未回答 " + g.todo.length + "件・会社で確認 " + g.later.length + "件・答えた " + g.done.length + "件" + (news ? "(新着 " + news + "件)" : "")) +
+      (syncHtml() ? "<br>" + syncHtml() : "");
     var labels = { todo: "未回答", later: "会社で確認", done: "答えた" };
     document.querySelectorAll(".tabs button").forEach(function (b) { b.textContent = labels[b.dataset.tab] + " " + g[b.dataset.tab].length; });
     $("help").textContent = tab === "todo" ? "上から「答えてほしい順」です。家で答えられるものだけで大丈夫です。会社の Excel を見ないとわからないものは「会社で確認する」を押してください。" :
       tab === "later" ? "会社で確認する印を付けた質問です。会社の業務ナビでも答えられます。" :
       "答えた質問です。会社のPCに届くまで(数分)は答え直せます。届いたものはこの一覧から消えます。";
+    $("help").textContent += " 会社のPCとのやり取りは5分おきです。答えは数分で会社に届き、ブレインが書いたあとの中身は次のやり取りで出ます(それまでの一覧は少し古いことがあります)。";
     var list = g[tab];
     $("list").innerHTML = list.length ? listHtml(list, tab !== "done") : '<div class="empty">' + (tab === "todo" ? "未回答の質問はありません" : "ありません") + "</div>";
     bind();
@@ -283,6 +312,7 @@
     if (q.allow_other !== false || !choices.length) choices.push(OTHER);
     var h = '<article class="card' + (q.mAnswer ? " answered" : "") + '" data-id="' + esc(q.id) + '">' +
       '<div class="badges">' + b.join("") + "</div><h2>" + (q.seq ? esc(q.seq + ". ") : "") + esc(q.title) + "</h2>" +
+      freshHtml(q) +
       (q.blocks ? '<div class="blocks">⏳ これが決まらないと: ' + esc(q.blocks) + "</div>" : "") +
       '<div class="q">' + esc(q.question) + "</div>" +
       (q.context ? '<details class="ctx"><summary>参考</summary><div class="ctx-body">' + esc(q.context) + "</div></details>" : "") +
@@ -310,6 +340,25 @@
     h += "</div>";
     if (q.mAnswer) h += '<div class="done-box">答え: ' + esc(q.mAnswer) + (q.mOther ? "(" + esc(q.mOther) + ")" : "") + "<br>会社のPCに届くと、この一覧から消えます</div>";
     return h + "</article>";
+  }
+  // 時点・参照の変化・反映中(2026-12-02 Takeshi)。PC の mobile_sync が asof・lookChanged・applying を付けて送る
+  function at(t) { var m = /^(\d{4})-(\d{2})-(\d{2}) (\d{2}:\d{2})/.exec(String(t || "")); return m ? Number(m[2]) + "/" + Number(m[3]) + " " + m[4] : ""; }
+  function freshHtml(q) {
+    var h = "";
+    if (q.updated) h += '<div class="chg">⚠ この質問は、さっき見たあとに更新されました(本文・選択肢・参照)。読み直してから答えてください</div>';
+    if (at(q.asof)) h += '<div class="asof">この内容は ' + esc(at(q.asof)) + " 時点" + (q.editedAt ? "(" + esc(at(q.editedAt)) + " に書き直し)" : "") + "</div>";
+    if (q.lookChanged && q.lookChanged.length) {
+      h += '<div class="chg">⚠ 参照のファイルは、この質問のあと(' + q.lookChanged.map(function (c) { return esc(c.label) + " " + esc(c.at); }).join("・") +
+        ")に変わっています。本文の数字は古いかもしれません。下の表は " + "そのときの中身です</div>";
+    }
+    var a = q.applying;
+    if (a && a.n && !q.mAnswer) {
+      h += '<div class="' + (a.late ? "chg" : "apl") + '">' + (a.late ? "⚠ 反映が遅れています: この枠の前の答え " : "⏳ 反映中: この枠の前の答え ") + a.n + "件(" + esc(at(a.since)) +
+        "〜)を、ブレインが" + (a.late ? "まだ書いていません" : "書いています") + "。書き終わると、この質問の中身が変わることがあります</div>";
+    } else if (!q.mAnswer && q.frame && data.questions.some(function (x) { return x !== q && x.frame === q.frame && x.mAnswer; })) {
+      h += '<div class="apl">⏳ この枠の前の質問にスマホで答えました。会社のPCに届いて反映されるまで数分かかります。そのあと、この質問の中身が変わることがあります</div>';
+    }
+    return h;
   }
   function qOf(id) { return data.questions.filter(function (q) { return q.id === id; })[0]; }
   function bind() {
@@ -380,6 +429,10 @@
 
   dots();
   if (token) load(); else logout();
+  // 1分ごと・画面に戻ったときに読み直す(文字を入れている最中は待つ。書きかけの答えは消さない)
+  function typing() { var e = document.activeElement; return e && /^(TEXTAREA|INPUT|SELECT)$/.test(e.tagName); }
+  setInterval(function () { if (token && data && document.visibilityState === "visible" && !typing()) load(); }, 60000);
+  document.addEventListener("visibilitychange", function () { if (token && data && document.visibilityState === "visible") load(); });
 })();
 </script>
 </body>
