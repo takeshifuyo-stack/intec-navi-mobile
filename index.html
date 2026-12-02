@@ -151,7 +151,7 @@
   var API = {
     login: function (pin) { return ["login", { pin: pin }]; },
     listQuestions: function (token) { return ["list", { token: token }]; },
-    answer: function (token, id, ans, other, selected, added) { return ["answer", { token: token, id: id, answer: ans, other: other, selected: selected, added: added }]; },
+    answer: function (token, id, ans, other, selected, added, hash) { return ["answer", { token: token, id: id, answer: ans, other: other, selected: selected, added: added, hash: hash }]; },
     clearAnswer: function (token, id) { return ["clear", { token: token, id: id }]; },
     setLater: function (token, id, on) { return ["later", { token: token, id: id, on: on }]; }
   };
@@ -417,14 +417,18 @@
     send.disabled = !d.answer || !changed || needSel || add === null || (d.answer === OTHER && !(d.other || "").trim());
   }
   function act(kind, q, d) {
-    var p = kind === "send" ? call("answer", token, q.id, d.answer, d.answer === OTHER ? d.other : "", q.multi ? (d.sel || []) : undefined, q.multi ? (addedOf(d) || []) : undefined) :
+    // hash = この画面で見ている質問の中身(2026-12-02)。そのあと会社のPCで書き換わっていたら Google が断る
+    var p = kind === "send" ? call("answer", token, q.id, d.answer, d.answer === OTHER ? d.other : "", q.multi ? (d.sel || []) : undefined, q.multi ? (addedOf(d) || []) : undefined, q.hash) :
       kind === "clear" ? call("clearAnswer", token, q.id) :
       call("setLater", token, q.id, !q.mLater);
     p.then(function () {
       delete draft[q.id];
       toast(kind === "send" ? "送りました。会社のPCに数分で届きます" : kind === "clear" ? "答えを取り消しました" : q.mLater ? "未回答に戻しました" : "「会社で確認」に移しました");
       return load();
-    }, function () {});
+    }, function (e) {
+      // 断られたとき(質問が更新された・なくなった)は一覧を読み直す。書きかけの答えは残す
+      if (/更新されました|もうありません/.test(String(e && e.message || ""))) load();
+    });
   }
 
   dots();
