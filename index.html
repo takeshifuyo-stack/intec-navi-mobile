@@ -30,6 +30,9 @@
   .badge.new { color: #fff; background: var(--new); border-color: var(--new); }
   .badge.done { color: var(--done-ink); background: var(--done-bg); border-color: #9fd3b0; }
   .badge.later { background: var(--later-bg); }
+  .badge.overdue { color: #fff; background: #a51111; border-color: #a51111; font-weight: bold; }
+  .why { font-size: 12px; color: var(--sub); margin: 2px 0; }
+  .why.over { color: #a51111; font-weight: bold; }
   h2 { margin: 0 0 6px; font-size: 17px; }
   .sec { margin: 18px 0 8px; font-size: 16px; border-bottom: 2px solid var(--line); padding-bottom: 2px; }
   .sec.s1 { color: var(--urgent); border-color: var(--urgent); }
@@ -303,6 +306,7 @@
     var d = draft[q.id] || { answer: q.mAnswer, other: q.mOther, sel: (q.mSelected || []).slice(), add: (q.mAdded || []).slice() };
     var b = [];
     if ((q.sec || q.priority) === 1) b.push('<span class="badge urgent">急ぎ</span>');   // 枠の欄に合わせる(PC と同じ。12/2)
+    if (q.overdue) b.push('<span class="badge overdue">期限切れ</span>');   // 急ぎの決まり(12/3): 締め切りを過ぎた急ぎ
     if (q.isNew && !q.mAnswer) b.push('<span class="badge new">新着</span>');
     if (q.mAnswer) b.push('<span class="badge done">答えた ' + esc(String(q.mAnsweredAt).slice(5, 16)) + "</span>");
     if (q.mLater) b.push('<span class="badge later">会社で確認</span>');
@@ -312,6 +316,7 @@
     if (q.allow_other !== false || !choices.length) choices.push(OTHER);
     var h = '<article class="card' + (q.mAnswer ? " answered" : "") + '" data-id="' + esc(q.id) + '">' +
       '<div class="badges">' + b.join("") + "</div><h2>" + (q.seq ? esc(q.seq + ". ") : "") + esc(q.title) + "</h2>" +
+      (q.why ? '<div class="why' + (q.overdue ? " over" : "") + '">' + (q.overdue ? "期限切れ・" : "") + esc(q.why) + "</div>" : "") +
       freshHtml(q) +
       (q.blocks ? '<div class="blocks">⏳ これが決まらないと: ' + esc(q.blocks) + "</div>" : "") +
       '<div class="q">' + esc(q.question) + "</div>" +
