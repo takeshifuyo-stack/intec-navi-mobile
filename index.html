@@ -138,6 +138,8 @@
   try { token = sessionStorage.getItem("navi-mobile-token") || ""; } catch (e) {}
   function $(id) { return document.getElementById(id); }
   function esc(s) { return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); }
+  // ボタンの見える文字(2026-12-05): q.labels = {選択肢の値: 見える文字}。見せるだけで、送るのは値(data-choice)のまま
+  function choiceText(q, c) { return ((q && q.labels) || {})[c] || c; }
   var toastTimer;
   function toast(msg) { var t = $("toast"); t.textContent = msg; t.hidden = false; clearTimeout(toastTimer); toastTimer = setTimeout(function () { t.hidden = true; }, 5000); }
   // Google の中身との受け渡し。Google の住所(Apps Script の …/exec)は QR コードの #s=… にだけ入れ、このページには書かない
@@ -335,7 +337,7 @@
         "</div>";
     }
     h += '<div class="choices">' + choices.map(function (c) {
-      return '<button type="button" class="choice' + (d.answer === c ? " sel" : "") + '" data-choice="' + esc(c) + '">' + esc(c) + "</button>";
+      return '<button type="button" class="choice' + (d.answer === c ? " sel" : "") + '" data-choice="' + esc(c) + '">' + esc(choiceText(q, c)) + "</button>";
     }).join("") + "</div>";
     h += '<textarea data-other placeholder="「その他」の内容"' + (d.answer === OTHER ? "" : " hidden") + ">" + esc(d.other || "") + "</textarea>";
     var changed = d.answer !== q.mAnswer || (d.answer === OTHER && (d.other || "") !== (q.mOther || ""));
@@ -343,7 +345,7 @@
     if (q.mAnswer) h += '<button type="button" class="btn sub" data-act="clear">答えを取り消す</button>';
     else h += '<button type="button" class="btn sub" data-act="later">' + (q.mLater ? "会社で確認をやめる" : "会社で確認する") + "</button>";
     h += "</div>";
-    if (q.mAnswer) h += '<div class="done-box">答え: ' + esc(q.mAnswer) + (q.mOther ? "(" + esc(q.mOther) + ")" : "") + "<br>会社のPCに届くと、この一覧から消えます</div>";
+    if (q.mAnswer) h += '<div class="done-box">答え: ' + esc(choiceText(q, q.mAnswer)) + (q.mOther ? "(" + esc(q.mOther) + ")" : "") + "<br>会社のPCに届くと、この一覧から消えます</div>";
     return h + "</article>";
   }
   // 時点・参照の変化・反映中(2026-12-02 Takeshi)。PC の mobile_sync が asof・lookChanged・applying を付けて送る
